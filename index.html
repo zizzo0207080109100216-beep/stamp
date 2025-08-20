@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>立川AEDスタンプラリー</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; }
+  #map { height: 70%; width: 100%; }
+  #aed-list { height: 30%; overflow-y: auto; background: #fff; padding: 10px; border-top: 1px solid #ccc; }
+  .aed-item { padding: 8px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; }
+  .aed-item button { background: #007BFF; color: #fff; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+  #progress { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 90%; background: #f1f1f1; padding: 8px; border-radius: 8px; text-align: center; font-size: 14px; z-index: 1000; }
+  #progress-bar { background: #ddd; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 5px; }
+  #progress-bar span { display: block; height: 100%; width: 0%; background: #28a745; transition: width 0.3s ease; }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+<div id="progress">
+  <div id="progress-text">0/5 クリア</div>
+  <div id="progress-bar"><span></span></div>
+</div>
+<div id="aed-list"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+const aedLocations = [
+  { name: "立川駅コンコース", lat: 35.698683, lng: 139.414273 },
+  { name: "立川高島屋", lat: 35.697870, lng: 139.412623 },
+  { name: "伊勢丹立川店", lat: 35.698373, lng: 139.413799 },
+  { name: "グランデュオ立川", lat: 35.698834, lng: 139.413184 },
+  { name: "ららぽーと立川立飛", lat: 35.713147, lng: 139.420271 }
+];
+
+let map;
+let userMarker;
+let visited = new Set();
+
+// 初期化
+function initMap(lat, lng) {
+  map = L.map('map').setView([lat, lng], 15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  // 現在地マーカー（ピン型）
+  userMarker = L.marker([lat, lng]).addTo(map).bindPopup("現在地");
+
+  renderAEDList(lat, lng);
+  addAEDMarkers();
+  updateProgress();
+}
+
+// AEDマーカー追加
+function addAEDMarkers() {
+  aedLocations.forEach(aed => {
+    const marker = L.marker([aed.lat, aed.lng]).addTo(map).bindPopup(aed.name);
+    marker.on('click', () => {
+      if (!visited.has(aed.name)) {
+        visited.add(aed.name);
+        updateProgress();
+      }
+    });
+  });
+}
+
+// AEDリスト表示
+function renderAEDList(lat, lng) {
+  const listDiv = document.getElementById('aed-list');
+  listDiv.innerHTML = '';
+  aedLocations.forEach(aed => {
+    const dist = calcDistance(lat, lng, aed.lat, aed.lng).toFixed(2);
+    const item = document.createElement('div');
+    item.className = 'aed-item';
+    item.innerHTML = `<span>${aed.name} (${dist}km)</span>`;
+    const btn = document.createElement('button');
+    btn.textContent = '地図へ';
+    btn.onclick = () => map.setView([aed.lat, aed.lng], 17);
+    item.appendChild(btn);
+    listDiv.appendChild(item);
+  });
+}
+
+// 進捗バー更新
+function updateProgress() {
+  const progressText = document.getElementById('progress-text');
+  const bar = document.querySelector('#progress-bar span');
+  const completed = visited.size;
+  progressText.textContent = `${completed}/${aedLocations.length} クリア`;
+  bar.style.width = `${(completed / aedLocations.length) * 100}%`;
+}
+
+// 距離計算
+function calcDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+// フォールバック位置（立川駅付近）
+const fallbackLat = 35.698683;
+const fallbackLng = 139.414273;
+
+// 現在地取得
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(pos => {
+    initMap(pos.coords.latitude, pos.coords.longitude);
+    watchUserPosition();
+  }, () => { initMap(fallbackLat, fallbackLng); }, { enableHighAccuracy: true });
+} else { 
+  initMap(fallbackLat, fallbackLng); 
+}
+
+// 現在地を常時更新
+function watchUserPosition() {
+  navigator.geolocation.watchPosition(pos => {
+    const { latitude, longitude } = pos.coords;
+    userMarker.setLatLng([latitude, longitude]);
+  });
+}
+</script>
+
+</body>
+</html>
